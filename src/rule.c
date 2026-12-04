@@ -120,6 +120,53 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size)
         return -1;
     }
 
-    /* The port and the modbus part are parsed in the next steps. */
+    /* Parsing the destination port, 1 to 65535. */
+    char *port = strtok_r(NULL, " ", &save);
+    if (port == NULL) {
+        snprintf(err, err_size, "missing destination port");
+        return -1;
+    }
+    char *end;
+    long p = strtol(port, &end, 10);
+    if (!isdigit((unsigned char)port[0]) || *end != '\0' || p < 1 || p > 65535) {
+        snprintf(err, err_size, "invalid port '%s'", port);
+        return -1;
+    }
+    out->dport = (uint16_t)p;
+
+    /* Parsing the optional part: "modbus func=read|write|1-127". */
+    char *word = strtok_r(NULL, " ", &save);
+    if (word != NULL) {
+        if (strcmp(word, "modbus") != 0) {
+            snprintf(err, err_size, "unexpected text '%s'", word);
+            return -1;
+        }
+        char *fn = strtok_r(NULL, " ", &save);
+        if (fn == NULL || strncmp(fn, "func=", 5) != 0) {
+            snprintf(err, err_size, "modbus needs func=<read|write|1-127>");
+            return -1;
+        }
+        const char *val = fn + 5;
+        if (strcmp(val, "read") == 0) {
+            out->modbus_func = MODBUS_READ;
+        } else if (strcmp(val, "write") == 0) {
+            out->modbus_func = MODBUS_WRITE;
+        } else {
+            long f = strtol(val, &end, 10);
+            if (!isdigit((unsigned char)val[0]) || *end != '\0' || f < 1 || f > 127) {
+                snprintf(err, err_size, "invalid function '%s'", val);
+                return -1;
+            }
+            out->modbus_func = (int)f;
+        }
+        out->has_modbus = 1;
+
+        word = strtok_r(NULL, " ", &save);
+        if (word != NULL) {
+            snprintf(err, err_size, "unexpected text '%s'", word);
+            return -1;
+        }
+    }
+
     return 0;
 }

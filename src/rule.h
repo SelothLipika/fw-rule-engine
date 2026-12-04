@@ -25,6 +25,12 @@ struct ip_match {
     int prefix;
 };
 
+/* Pseudo function codes for the rule words "read" and "write". The
+ * engine treats MODBUS_READ as codes 1-4 and MODBUS_WRITE as codes
+ * 5, 6, 15 and 16. Real function codes are 1 to 127. */
+#define MODBUS_READ  1000
+#define MODBUS_WRITE 1001
+
 /* The protocol is not stored because only tcp is supported. */
 struct rule {
     enum rule_action action;
