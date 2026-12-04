@@ -1,9 +1,12 @@
 #include <stdio.h>
+#include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <unistd.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+
 
 #define SOCK_PATH "/tmp/dpid.sock"
 #define CMD_MAX 512
@@ -36,6 +39,21 @@ static int store_add(const char *text)
     return next_id++;
 }
 
+/* Removing a rule by id. The rules after it are shifted down by one
+ * so the list stays packed. Returns 0 on success, -1 if no rule has
+ * that id. */
+static int store_del(int id)
+{
+    for (int i = 0; i < rule_count; i++) {
+        if (rules[i].id == id) {
+            memmove(&rules[i], &rules[i + 1],
+                    (size_t)(rule_count - i - 1) * sizeof(rules[0]));
+            rule_count--;
+            return 0;
+        }
+    }
+    return -1;
+}
 
 int main(void)
 {
@@ -111,18 +129,27 @@ int main(void)
         } else if (strcmp(buf, "add-rule") == 0) {
             int id = store_add(args);
             if (id == -1) {
-                reply = "Err cannot add rule\n";
+                reply = "Err cannot store rule\n";
             } else {
                 snprintf(reply_buf, sizeof(reply_buf), "Ok rule %d\n", id);
                 reply = reply_buf;
             }
+        } else if (strcmp(buf, "del-rule") == 0) {
+            /* Parsing the id. strtol() reports where it stopped, so text
+             * like "12abc" or an empty argument is rejected. */
+            char *end;
+            long id = strtol(args, &end, 10);
+            if (args[0] == '\0' || *end != '\0' || id < 1 || id > INT_MAX) {
+                reply = "ERR usage: del-rule <id>\n";
+            } else if (store_del((int)id) == -1) {
+                reply = "ERR no such rule\n";
+            } else 
+                reply = "OK rule deleted\n";
+
         } else if (strcmp(buf, "show") == 0) {
-            /* Listing the stored rules. This reply has several lines, so
-             * it is written directly to the client and reply stays NULL. */
             dprintf(client_fd, "OK %d rules\n", rule_count);
             for (int i = 0; i < rule_count; i++)
-                dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
-            
+                dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);    
         } else {
             reply = "ERR unknown command\n";
         }
