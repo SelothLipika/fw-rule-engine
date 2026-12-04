@@ -174,9 +174,9 @@ int main(void)
             } else {
             int id = store_add(args);
             if (id == -1) {
-                reply = "Err cannot store rule\n";
+                reply = "ERR cannot store rule\n";
             } else {
-                snprintf(reply_buf, sizeof(reply_buf), "Ok rule %d\n", id);
+                snprintf(reply_buf, sizeof(reply_buf), "OK rule %d\n", id);
                 reply = reply_buf;
             }
         }

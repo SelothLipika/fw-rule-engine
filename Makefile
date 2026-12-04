@@ -9,6 +9,12 @@ dpid: src/dpid.c src/rule.c src/rule.h
 dpictl: src/dpictl.c
 	$(CC) $(CFLAGS) -o dpictl src/dpictl.c
 
+test: tests/test_rule.c src/rule.c src/rule.h
+	$(CC) $(CFLAGS) -o test_rule tests/test_rule.c src/rule.c
+	./test_rule
+
+.PHONY: all clean test
+
 clean:
-	rm -f dpid dpictl
+	rm -f dpid dpictl test_rule
 	rm -rf *.dSYM
