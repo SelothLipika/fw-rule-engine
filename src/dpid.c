@@ -6,7 +6,7 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-
+#include "rule.h"
 
 #define SOCK_PATH "/tmp/dpid.sock"
 #define CMD_MAX 512
@@ -159,11 +159,19 @@ int main(void)
             *space = '\0';
             args = space + 1;
         }      
-        char reply_buf[64];
+        char reply_buf[128];
         const char *reply = NULL;
         if(strcmp(buf, "ping") == 0) {
             reply = "pong\n";
         } else if (strcmp(buf, "add-rule") == 0) {
+            /* Validating the rule before storing it. A rule that does
+             * not parse is refused with the reason. */
+            struct rule r;
+            char err[96];
+            if (parse_rule(args, &r, err, sizeof(err)) != 0) {
+                snprintf(reply_buf, sizeof(reply_buf), "ERR %s\n", err);
+                reply = reply_buf;
+            } else {
             int id = store_add(args);
             if (id == -1) {
                 reply = "Err cannot store rule\n";
@@ -171,6 +179,7 @@ int main(void)
                 snprintf(reply_buf, sizeof(reply_buf), "Ok rule %d\n", id);
                 reply = reply_buf;
             }
+        }
         } else if (strcmp(buf, "del-rule") == 0) {
             /* Parsing the id. strtol() reports where it stopped, so text
              * like "12abc" or an empty argument is rejected. */

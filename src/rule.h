@@ -1,0 +1,40 @@
+/*
+ * rule.h - the parsed form of one firewall rule.
+ *
+ * A rule text such as "deny tcp 10.0.0.0/24 any 502 modbus func=write"
+ * is turned into this struct by the parser (rule.c). The engine then
+ * matches packets against the struct, never against the text.
+ */
+
+#include <stddef.h>
+
+#ifndef RULE_H
+#define RULE_H
+
+#include <stdint.h>
+
+enum rule_action { ACTION_ALLOW, ACTION_DENY };
+
+/* One address match: either "any", or a network address plus the
+ * number of leading bits that must match (the CIDR prefix, 0 to 32).
+ * A single host such as 10.0.0.5 is stored with prefix 32.
+ * The address is kept in host byte order, so masking is simple. */
+struct ip_match {
+    int any;
+    uint32_t addr;
+    int prefix;
+};
+
+/* The protocol is not stored because only tcp is supported. */
+struct rule {
+    enum rule_action action;
+    struct ip_match src;
+    struct ip_match dst;
+    uint16_t dport;
+    int has_modbus;      /* 1 if the rule has a modbus part */
+    int modbus_func;     /* function code 1 to 127, valid if has_modbus */
+};
+
+int parse_rule(const char *text, struct rule *out, char *err, size_t err_size);
+
+#endif
