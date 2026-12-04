@@ -7,6 +7,35 @@
 
 #define SOCK_PATH "/tmp/dpid.sock"
 #define CMD_MAX 512
+#define MAX_RULES 64
+#define RULE_TEXT_MAX 256
+
+/* One stored rule: a number the user can refer to, and the rule text.
+ * For now the text is stored exactly as typed; phase 3 will parse and
+ * validate it first. */
+struct stored_rule {
+    int id;
+    char text[RULE_TEXT_MAX];
+};
+
+static struct stored_rule rules[MAX_RULES];
+static int rule_count = 0;
+static int next_id = 1;
+
+/* Adding a rule to the store. Returns the new rule's id, or -1 if the
+ * store is full or the text does not fit. ids are never reused, so a
+ * deleted rule's number stays retired. */
+static int store_add(const char *text)
+{
+    if (rule_count >= MAX_RULES || strlen(text) >= RULE_TEXT_MAX)
+        return -1;
+
+    rules[rule_count].id = next_id;
+    strcpy(rules[rule_count].text, text);
+    rule_count++;
+    return next_id++;
+}
+
 
 int main(void)
 {
@@ -65,14 +94,42 @@ int main(void)
         buf[n] = '\0';
         buf[strcspn(buf, "\r\n")] = '\0'; // Remove trailing newline characters
 
-        const char *reply;
-        if(strcmp(buf, "ping") == 0)
+        /* Splitting the line into the command word and its arguments.
+         * strchr() finds the first space; if there is one, it is
+         * replaced by '\0' so buf holds just the command, and args
+         * points to the text after it (or to an empty string). */
+        char*args = "";
+        char*space = strchr(buf, ' ');
+        if (space != NULL) {
+            *space = '\0';
+            args = space + 1;
+        }      
+        char reply_buf[64];
+        const char *reply = NULL;
+        if(strcmp(buf, "ping") == 0) {
             reply = "pong\n";
-        else
-            reply = "Err unknown command\n";
+        } else if (strcmp(buf, "add-rule") == 0) {
+            int id = store_add(args);
+            if (id == -1) {
+                reply = "Err cannot add rule\n";
+            } else {
+                snprintf(reply_buf, sizeof(reply_buf), "Ok rule %d\n", id);
+                reply = reply_buf;
+            }
+        } else if (strcmp(buf, "show") == 0) {
+            /* Listing the stored rules. This reply has several lines, so
+             * it is written directly to the client and reply stays NULL. */
+            dprintf(client_fd, "OK %d rules\n", rule_count);
+            for (int i = 0; i < rule_count; i++)
+                dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
+            
+        } else {
+            reply = "ERR unknown command\n";
+        }
 
         /* Sending the reply. The return value is ignored on purpose:
          * -1 means the client went away before we could write(). */
+        if(reply != NULL)
         write(client_fd, reply, strlen(reply));
 
         /* Closing the connection. This is important: if we don't close
