@@ -78,19 +78,25 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    /* Reading the reply and printing it. If the daemon closes without
-     * replying, read() returns 0 or less and we report it.
-     * Limitation: this assumes the whole reply arrives in one read();
-     * multi-line replies will need a loop later. */
+    /* Reading the reply until the daemon closes the connection. read()
+     * returns 0 at end of stream, so a reply of any number of lines
+     * is printed as it arrives. If nothing at all arrives, the daemon
+     * closed without replying and we report it. */
     char reply[LINE_MAX_LEN];
-    ssize_t n = read(fd, reply, sizeof(reply) - 1);
-    if (n <= 0) {
+    ssize_t n;
+    int got_reply = 0;
+
+    while ((n = read(fd, reply, sizeof(reply) - 1)) > 0) {
+        reply[n] = '\0';
+        printf("%s", reply);
+        got_reply = 1;
+    }
+    if (!got_reply) {
         fprintf(stderr, "dpictl: no reply from dpid\n");
         close(fd);
         return 1;
     }
-    reply[n] = '\0';
-    printf("%s", reply);
+
     close(fd);
 
     return 0;
