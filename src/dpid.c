@@ -60,6 +60,37 @@ static int store_del(int id)
     return -1;
 }
 
+/* Reading one line from a client. Bytes are read one at a time until
+ * a newline arrives, so a line split across several packets is still
+ * assembled correctly. The newline is not stored and '\r' is skipped.
+ * Returns the line length, -1 on a read error or if the client closed
+ * before sending anything, and -2 if the line does not fit. */
+static ssize_t read_line(int fd, char *buf, size_t size)
+{
+    size_t len = 0;
+
+    for (;;) {
+        char c;
+        ssize_t n = read(fd, &c, 1);
+        if (n < 0)
+            return -1;
+        if (n == 0) {
+            if (len == 0)
+                return -1;
+            break;
+        }
+        if (c == '\n')
+            break;
+        if (c == '\r')
+            continue;
+        if (len == size - 1)
+            return -2;
+        buf[len++] = c;
+    }
+    buf[len] = '\0';
+    return (ssize_t)len;
+}
+
 int main(void)
 {
     signal(SIGPIPE, SIG_IGN);
@@ -105,17 +136,18 @@ int main(void)
         int client_fd = accept(fd, NULL, NULL);
         if (client_fd == -1) { perror("accept"); continue; }
 
-        /* Reading the client's command. At most sizeof(buf) - 1 bytes
-         * are read, which leaves one byte free for the terminator.
-         * NOTE(phase 2): a single read() is a simplification. A stream
-         * socket may deliver half a line, so phase 2 replaces this
-         * with a bounded read_line(). */
+        /* Reading the client's command with the line reader, which
+         * waits for the full line. A line that does not fit gets an
+         * error reply. */
         char buf[CMD_MAX];
-        ssize_t n = read(client_fd, buf, sizeof(buf) -1);
-        if (n <=0 ) {close(client_fd); continue;}
-
-        buf[n] = '\0';
-        buf[strcspn(buf, "\r\n")] = '\0'; // Remove trailing newline characters
+        ssize_t n = read_line(client_fd, buf, sizeof(buf));
+        if (n == -2) {
+            const char *msg = "ERR line too long\n";
+            write(client_fd, msg, strlen(msg));
+            close(client_fd);
+            continue;
+        }
+        if (n < 0) { close(client_fd); continue; }
 
         /* Splitting the line into the command word and its arguments.
          * strchr() finds the first space; if there is one, it is
