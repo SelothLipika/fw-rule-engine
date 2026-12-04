@@ -25,6 +25,11 @@ static struct stored_rule rules[MAX_RULES];
 static int rule_count = 0;
 static int next_id = 1;
 
+/* Traffic counters. They stay at zero until the packet engine exists;
+ * having the command now means the engine only has to update them. */
+static unsigned long packets_total = 0;
+static unsigned long packets_dropped = 0;
+
 /* Adding a rule to the store. Returns the new rule's id, or -1 if the
  * store is full or the text does not fit. ids are never reused, so a
  * deleted rule's number stays retired. */
@@ -147,9 +152,15 @@ int main(void)
                 reply = "OK rule deleted\n";
 
         } else if (strcmp(buf, "show") == 0) {
+            /* Listing the stored rules. This reply has several lines, so
+             * it is written directly to the client and reply stays NULL. */
             dprintf(client_fd, "OK %d rules\n", rule_count);
             for (int i = 0; i < rule_count; i++)
-                dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);    
+                dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
+        } else if (strcmp(buf, "stats") == 0) {
+            snprintf(reply_buf, sizeof(reply_buf),"OK packets=%lu dropped=%lu\n",
+                     packets_total, packets_dropped);
+            reply = reply_buf;
         } else {
             reply = "ERR unknown command\n";
         }
