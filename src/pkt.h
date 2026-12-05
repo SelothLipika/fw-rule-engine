@@ -22,4 +22,15 @@ struct pkt_info {
 
 int parse_ip_packet(const uint8_t *data, size_t len, struct pkt_info *out);
 
+/* What the TCP parser extracts. The ports are in host byte order and
+ * payload points into the original packet. */
+struct tcp_info {
+    uint16_t sport;
+    uint16_t dport;
+    const uint8_t *payload;
+    size_t payload_len;
+};
+
+int parse_tcp(const uint8_t *l4, size_t len, struct tcp_info *out);
+
 #endif

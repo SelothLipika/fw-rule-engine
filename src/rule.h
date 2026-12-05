@@ -7,6 +7,7 @@
  */
 
 #include <stddef.h>
+#include "pkt.h"
 
 #ifndef RULE_H
 #define RULE_H
@@ -42,5 +43,10 @@ struct rule {
 };
 
 int parse_rule(const char *text, struct rule *out, char *err, size_t err_size);
+
+/* Does this packet fit this rule? Returns 1 for yes, 0 for no. Rules
+ * with a modbus part never match until the Modbus parser exists. */
+int rule_matches(const struct rule *r, const struct pkt_info *ip,
+                 const struct tcp_info *tcp);
 
 #endif

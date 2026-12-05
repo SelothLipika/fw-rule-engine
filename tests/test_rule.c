@@ -27,6 +27,24 @@ static void check(const char *text, int want_ok, const char *want_msg)
     }
 }
 
+/* Checking one match: build a rule from text, a fake packet from the
+ * addresses and port, and compare the answer. */
+static void check_match(const char *text, uint32_t src, uint32_t dst,
+                        uint16_t dport, int want)
+{
+    struct rule r;
+    char err[96];
+    parse_rule(text, &r, err, sizeof(err));
+    struct pkt_info ip = { .src_ip = src, .dst_ip = dst, .proto = 6 };
+    struct tcp_info tcp = { .dport = dport };
+
+    total++;
+    if (rule_matches(&r, &ip, &tcp) != want) {
+        failures++;
+        printf("FAIL match: \"%s\" want %d\n", text, want);
+    }
+}
+
 int main(void)
 {
     /* Valid rules */
@@ -70,6 +88,18 @@ int main(void)
     memset(longrule, 'a', sizeof(longrule) - 1);
     longrule[sizeof(longrule) - 1] = '\0';
     check(longrule, 0, "rule too long");
+
+        /* Matching: 10.0.0.5 = 0x0a000005, 10.0.0.9 = 0x0a000009 */
+    check_match("allow tcp any any 502", 0x0a000005, 0x0a000009, 502, 1);
+    check_match("allow tcp any any 502", 0x0a000005, 0x0a000009, 80, 0);
+    check_match("deny tcp 10.0.0.0/24 any 502", 0x0a000005, 0x0a000009, 502, 1);
+    check_match("deny tcp 10.0.0.0/24 any 502", 0x0b000005, 0x0a000009, 502, 0);
+    check_match("deny tcp 10.0.0.5 any 502", 0x0a000005, 0x0a000009, 502, 1);
+    check_match("deny tcp 10.0.0.5 any 502", 0x0a000006, 0x0a000009, 502, 0);
+    check_match("allow tcp 0.0.0.0/0 any 80", 0x01020304, 0x0a000009, 80, 1);
+    check_match("allow tcp any 192.168.1.0/24 80", 0x0a000005, 0xC0A80105, 80, 1);
+    check_match("allow tcp any 192.168.1.0/24 80", 0x0a000005, 0x0a000009, 80, 0);
+    check_match("deny tcp any any 502 modbus func=write", 0x0a000005, 0x0a000009, 502, 0);
 
     printf("%d tests, %d failed\n", total, failures);
     return failures ? 1 : 0;

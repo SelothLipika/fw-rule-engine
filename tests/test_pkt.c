@@ -53,6 +53,24 @@ int main(void)
     buf[14] = 0x65;                       /* version 6 */
     check("wrong ip version", parse_ip_packet(buf, sizeof(buf), &info), PKT_MALFORMED);
 
+        /* TCP header: ports 40000 and 502, data offset 5 words (20 bytes),
+     * followed by 12 bytes of payload. */
+    uint8_t tcp[32] = { [0] = 0x9C, [1] = 0x40, [2] = 0x01, [3] = 0xF6, [12] = 0x50 };
+    struct tcp_info t;
+
+    check("tcp valid", parse_tcp(tcp, sizeof(tcp), &t), PKT_OK);
+    check("tcp source port", t.sport, 40000);
+    check("tcp destination port", t.dport, 502);
+    check("tcp payload length", (int)t.payload_len, 12);
+
+    check("tcp too short", parse_tcp(tcp, 19, &t), PKT_MALFORMED);
+
+    tcp[12] = 0x40;                       /* header length 16: too small */
+    check("tcp offset too small", parse_tcp(tcp, sizeof(tcp), &t), PKT_MALFORMED);
+
+    tcp[12] = 0xF0;                       /* header length 60: beyond the packet */
+    check("tcp offset beyond packet", parse_tcp(tcp, sizeof(tcp), &t), PKT_MALFORMED);
+
     printf("%d tests, %d failed\n", total, failures);
     return failures ? 1 : 0;
 }

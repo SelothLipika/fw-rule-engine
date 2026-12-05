@@ -170,3 +170,24 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size)
 
     return 0;
 }
+
+/* Does an address fit an ip_match? The mask keeps the top "prefix"
+ * bits. A prefix of 0 is handled separately, because shifting a
+ * 32-bit value by 32 is undefined in C. */
+static int ip_matches(const struct ip_match *m, uint32_t ip)
+{
+    if (m->any || m->prefix == 0)
+        return 1;
+    uint32_t mask = 0xFFFFFFFFu << (32 - m->prefix);
+    return (ip & mask) == m->addr;
+}
+
+int rule_matches(const struct rule *r, const struct pkt_info *ip,
+                 const struct tcp_info *tcp)
+{
+    if (r->has_modbus)
+        return 0;
+    return ip_matches(&r->src, ip->src_ip) &&
+           ip_matches(&r->dst, ip->dst_ip) &&
+           tcp->dport == r->dport;
+}

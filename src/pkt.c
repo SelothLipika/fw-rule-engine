@@ -47,3 +47,25 @@ int parse_ip_packet(const uint8_t *data, size_t len, struct pkt_info *out)
     out->l4_len = total - ihl;
     return PKT_OK;
 }
+
+#define TCP_MIN_HDR 20
+
+/* Parsing a TCP header. The data offset (the high 4 bits of byte 12)
+ * gives the header length in 4-byte words; it must be at least 20
+ * bytes and must fit inside what we have. Returns PKT_OK or
+ * PKT_MALFORMED. */
+int parse_tcp(const uint8_t *l4, size_t len, struct tcp_info *out)
+{
+    if (len < TCP_MIN_HDR)
+        return PKT_MALFORMED;
+
+    size_t hdr = (size_t)(l4[12] >> 4) * 4;
+    if (hdr < TCP_MIN_HDR || hdr > len)
+        return PKT_MALFORMED;
+
+    out->sport = (uint16_t)((l4[0] << 8) | l4[1]);
+    out->dport = (uint16_t)((l4[2] << 8) | l4[3]);
+    out->payload = l4 + hdr;
+    out->payload_len = len - hdr;
+    return PKT_OK;
+}
