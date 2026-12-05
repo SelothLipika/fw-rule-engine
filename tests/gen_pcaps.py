@@ -1,4 +1,7 @@
 """Builds tests/sample.pcap: two Modbus requests (read, write) and one web request."""
+import warnings
+warnings.filterwarnings("ignore")
+
 from scapy.all import Ether, IP, TCP, Raw, wrpcap
 
 def modbus(tid, func, data):
@@ -15,6 +18,8 @@ packets = [
     pkt(502, modbus(1, 3, b"\x00\x00\x00\x01")),   # read holding registers
     pkt(502, modbus(2, 6, b"\x00\x01\x00\x03")),   # write single register
     pkt(80, b"GET / HTTP/1.0\r\n\r\n"),            # not Modbus
+    Ether(bytes(pkt(80, b"x"))[:30]),                # truncated: cut inside the IP header
+    
 ]
-wrpcap("tests/sample.pcap", packets)
+wrpcap("tests/sample.pcap", packets, linktype=1)  # linktype 1 = Ethernet
 print(f"wrote {len(packets)} packets")
