@@ -1,6 +1,7 @@
 dpid
 dpictl
 test_rule
+test_pkt
 *.o
 *.dSYM/
 .DS_Store
