@@ -7,6 +7,7 @@
 #include <sys/socket.h>
 #include <sys/un.h>
 #include "rule.h"
+#include "engine.h"
 
 #define SOCK_PATH "/tmp/dpid.sock"
 #define CMD_MAX 512
@@ -175,6 +176,12 @@ int main(void)
             int id = store_add(args);
             if (id == -1) {
                 reply = "ERR cannot store rule\n";
+            } else if (engine_start() != 0) {
+                reply = "ERR cannot start engine\n";
+                /* The engine could not start, so the rule is not
+                * kept: a stored rule always means a running engine. */
+                store_del(id);
+                reply = "ERR cannot start engine\n";
             } else {
                 snprintf(reply_buf, sizeof(reply_buf), "OK rule %d\n", id);
                 reply = reply_buf;
@@ -189,8 +196,12 @@ int main(void)
                 reply = "ERR usage: del-rule <id>\n";
             } else if (store_del((int)id) == -1) {
                 reply = "ERR no such rule\n";
-            } else 
+            } else {
+                /* Stopping the engine when the last rule is gone. */
+                if (rule_count == 0)
+                    engine_stop();
                 reply = "OK rule deleted\n";
+            }
 
         } else if (strcmp(buf, "show") == 0) {
             /* Listing the stored rules. This reply has several lines, so
@@ -199,8 +210,8 @@ int main(void)
             for (int i = 0; i < rule_count; i++)
                 dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
         } else if (strcmp(buf, "stats") == 0) {
-            snprintf(reply_buf, sizeof(reply_buf),"OK packets=%lu dropped=%lu\n",
-                     packets_total, packets_dropped);
+            snprintf(reply_buf, sizeof(reply_buf),"OK engine=%s ticks=%lu packets=%lu dropped=%lu\n",
+                    engine_is_running() ? "on" : "off", engine_ticks(), packets_total, packets_dropped);
             reply = reply_buf;
         } else {
             reply = "ERR unknown command\n";
