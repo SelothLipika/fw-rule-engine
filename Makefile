@@ -3,8 +3,8 @@ CFLAGS  = -Wall -Wextra -Wpedantic -g -fsanitize=address,undefined
 
 all: dpid dpictl
 
-dpid: src/dpid.c src/rule.c src/rule.h src/engine.c src/engine.h
-	$(CC) $(CFLAGS) -o dpid src/dpid.c src/rule.c src/engine.c -pthread -lpcap
+dpid: src/dpid.c src/rule.c src/rule.h src/engine.c src/engine.h src/pkt.c src/pkt.h
+	$(CC) $(CFLAGS) -o dpid src/dpid.c src/rule.c src/engine.c src/pkt.c -pthread -lpcap
 
 dpictl: src/dpictl.c
 	$(CC) $(CFLAGS) -o dpictl src/dpictl.c

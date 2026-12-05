@@ -210,8 +210,9 @@ int main(void)
             for (int i = 0; i < rule_count; i++)
                 dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
         } else if (strcmp(buf, "stats") == 0) {
-            snprintf(reply_buf, sizeof(reply_buf),"OK engine=%s ticks=%lu packets=%lu dropped=%lu\n",
-                    engine_is_running() ? "on" : "off", engine_ticks(), engine_packets(), packets_dropped);
+            snprintf(reply_buf, sizeof(reply_buf),
+            "OK engine=%s ticks=%lu packets=%lu malformed=%lu dropped=%lu\n",
+            engine_is_running() ? "on" : "off", engine_ticks(), engine_packets(), engine_malformed(), packets_dropped);
             reply = reply_buf;
         } else {
             reply = "ERR unknown command\n";

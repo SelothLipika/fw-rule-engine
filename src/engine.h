@@ -13,5 +13,6 @@ unsigned long engine_packets(void);
 void engine_stop(void);          /* waits for the thread to finish */
 int engine_is_running(void);
 unsigned long engine_ticks(void);
+unsigned long engine_malformed(void);
 
 #endif
