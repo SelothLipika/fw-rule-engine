@@ -13,6 +13,7 @@
 #define CMD_MAX 512
 #define MAX_RULES 64
 #define RULE_TEXT_MAX 256
+#define PCAP_PATH "tests/sample.pcap"
 
 /* One stored rule: a number the user can refer to, and the rule text.
  * For now the text is stored exactly as typed; phase 3 will parse and
@@ -28,7 +29,6 @@ static int next_id = 1;
 
 /* Traffic counters. They stay at zero until the packet engine exists;
  * having the command now means the engine only has to update them. */
-static unsigned long packets_total = 0;
 static unsigned long packets_dropped = 0;
 
 /* Adding a rule to the store. Returns the new rule's id, or -1 if the
@@ -176,7 +176,7 @@ int main(void)
             int id = store_add(args);
             if (id == -1) {
                 reply = "ERR cannot store rule\n";
-            } else if (engine_start() != 0) {
+            } else if (engine_start(PCAP_PATH) != 0) {
                 reply = "ERR cannot start engine\n";
                 /* The engine could not start, so the rule is not
                 * kept: a stored rule always means a running engine. */
@@ -211,7 +211,7 @@ int main(void)
                 dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
         } else if (strcmp(buf, "stats") == 0) {
             snprintf(reply_buf, sizeof(reply_buf),"OK engine=%s ticks=%lu packets=%lu dropped=%lu\n",
-                    engine_is_running() ? "on" : "off", engine_ticks(), packets_total, packets_dropped);
+                    engine_is_running() ? "on" : "off", engine_ticks(), engine_packets(), packets_dropped);
             reply = reply_buf;
         } else {
             reply = "ERR unknown command\n";

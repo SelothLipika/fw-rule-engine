@@ -8,7 +8,8 @@
 #ifndef ENGINE_H
 #define ENGINE_H
 
-int engine_start(void);          /* 0 on success (or already running) */
+int engine_start(const char *pcap_file);   /* 0 on success (or already running) */
+unsigned long engine_packets(void);
 void engine_stop(void);          /* waits for the thread to finish */
 int engine_is_running(void);
 unsigned long engine_ticks(void);

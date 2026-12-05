@@ -5,6 +5,9 @@
  * is alive. Phase 5 replaces the tick with real packet processing.
  */
 
+#include <stdio.h>
+#include <string.h>
+#include <pcap.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
@@ -13,6 +16,29 @@
 static pthread_t thread;
 static atomic_int running = 0;
 static atomic_ulong ticks = 0;
+static atomic_ulong packets = 0;
+static char pcap_path[256];
+
+/* Going through the capture file once. pcap_next_ex() returns 1 for
+ * each packet and something else at the end of the file or on error.
+ * The running flag is checked on every packet so a stop request is
+ * honoured quickly. */
+static void process_file(void)
+{
+    char errbuf[PCAP_ERRBUF_SIZE];
+    pcap_t *handle = pcap_open_offline(pcap_path, errbuf);
+    if (handle == NULL) {
+        fprintf(stderr, "engine: cannot open capture: %s\n", errbuf);
+        return;
+    }
+
+    struct pcap_pkthdr *header;
+    const u_char *data;
+    while (atomic_load(&running) && pcap_next_ex(handle, &header, &data) == 1)
+        atomic_fetch_add(&packets, 1);
+
+    pcap_close(handle);
+}
 
 /* The thread body. It checks the running flag on every pass, so
  * setting the flag to 0 makes it finish within one tick. The flag is
@@ -20,6 +46,7 @@ static atomic_ulong ticks = 0;
 static void *engine_loop(void *arg)
 {
     (void)arg;
+    process_file();
     while (atomic_load(&running)) {
         struct timespec ts = { 0, 100 * 1000 * 1000 };
         nanosleep(&ts, NULL);
@@ -28,11 +55,14 @@ static void *engine_loop(void *arg)
     return NULL;
 }
 
-int engine_start(void)
+int engine_start(const char *pcap_file)
 {
     if (atomic_load(&running))
         return 0;
+    strncpy(pcap_path, pcap_file, sizeof(pcap_path) - 1);
+    pcap_path[sizeof(pcap_path) - 1] = '\0';
     atomic_store(&ticks, 0);
+    atomic_store(&packets, 0);
     atomic_store(&running, 1);
     if (pthread_create(&thread, NULL, engine_loop, NULL) != 0) {
         atomic_store(&running, 0);
@@ -59,4 +89,9 @@ int engine_is_running(void)
 unsigned long engine_ticks(void)
 {
     return atomic_load(&ticks);
+}
+
+unsigned long engine_packets(void)
+{
+    return atomic_load(&packets);
 }
