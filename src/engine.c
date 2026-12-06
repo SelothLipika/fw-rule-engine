@@ -13,6 +13,7 @@
 #include <time.h>
 #include "engine.h"
 #include "pkt.h"
+#include "rule.h"
 
 static pthread_t thread;
 static atomic_int running = 0;
@@ -20,6 +21,9 @@ static atomic_ulong ticks = 0;
 static atomic_ulong packets = 0;
 static char pcap_path[256];
 static atomic_ulong malformed = 0;
+static verdict_fn verdict_cb;
+static atomic_ulong allowed = 0;
+static atomic_ulong dropped = 0;
 
 /* Going through the capture file once. pcap_next_ex() returns 1 for
  * each packet and something else at the end of the file or on error.
@@ -39,13 +43,25 @@ static void process_file(void)
         while (atomic_load(&running) && pcap_next_ex(handle, &header, &data) == 1) {
         atomic_fetch_add(&packets, 1);
 
-        /* Parsing the Ethernet and IP headers. caplen is the number of
-         * bytes actually captured, which is what the parser may read. */
+        /* Parsing the headers. caplen is the number of bytes actually
+         * captured, which is what the parsers may read. Damaged packets
+         * are only counted; anything that is not TCP over IPv4 is
+         * allowed, because no rule can describe it. */
         struct pkt_info info;
-        if (parse_ip_packet(data, header->caplen, &info) == PKT_MALFORMED)
+        struct tcp_info tcp;
+        int r = parse_ip_packet(data, header->caplen, &info);
+        if (r == PKT_MALFORMED) {
             atomic_fetch_add(&malformed, 1);
+        } else if (r == PKT_OK && info.proto == 6 &&
+                   parse_tcp(info.l4, info.l4_len, &tcp) == PKT_OK) {
+            if (verdict_cb(&info, &tcp) == VERDICT_DROP)
+                atomic_fetch_add(&dropped, 1);
+            else
+                atomic_fetch_add(&allowed, 1);
+        } else {
+            atomic_fetch_add(&allowed, 1);
+        }
     }
-
     pcap_close(handle);
 }
 
@@ -64,8 +80,9 @@ static void *engine_loop(void *arg)
     return NULL;
 }
 
-int engine_start(const char *pcap_file)
+int engine_start(const char *pcap_file, verdict_fn verdict)
 {
+    verdict_cb = verdict;
     if (atomic_load(&running))
         return 0;
     strncpy(pcap_path, pcap_file, sizeof(pcap_path) - 1);
@@ -73,6 +90,9 @@ int engine_start(const char *pcap_file)
     atomic_store(&ticks, 0);
     atomic_store(&packets, 0);
     atomic_store(&malformed, 0);
+    atomic_store(&running, 1);
+    atomic_store(&allowed, 0);
+    atomic_store(&dropped, 0);
     atomic_store(&running, 1);
     if (pthread_create(&thread, NULL, engine_loop, NULL) != 0) {
         atomic_store(&running, 0);
@@ -110,3 +130,14 @@ unsigned long engine_malformed(void)
 {
     return atomic_load(&malformed);
 }
+
+unsigned long engine_allowed(void)
+{
+    return atomic_load(&allowed);
+}
+
+unsigned long engine_dropped(void)
+{
+    return atomic_load(&dropped);
+}
+

@@ -49,4 +49,6 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size);
 int rule_matches(const struct rule *r, const struct pkt_info *ip,
                  const struct tcp_info *tcp);
 
+/* The engine's decision for one packet. */
+enum verdict { VERDICT_ALLOW, VERDICT_DROP };
 #endif

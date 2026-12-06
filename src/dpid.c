@@ -22,15 +22,12 @@
 struct stored_rule {
     int id;
     char text[RULE_TEXT_MAX];
+    struct rule parsed;  /* parsed form, for the engine */
 };
 
 static struct stored_rule rules[MAX_RULES];
 static int rule_count = 0;
 static int next_id = 1;
-
-/* Traffic counters. They stay at zero until the packet engine exists;
- * having the command now means the engine only has to update them. */
-static unsigned long packets_dropped = 0;
 
 /* Protects rules[] and rule_count. The engine reads them from its
  * own thread, so every access to them must hold this lock. */
@@ -39,7 +36,7 @@ static pthread_mutex_t rules_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Adding a rule to the store. Returns the new rule's id, or -1 if the
  * store is full or the text does not fit. ids are never reused, so a
  * deleted rule's number stays retired. */
-static int store_add(const char *text)
+static int store_add(const char *text, const struct rule *parsed)
 {
     pthread_mutex_lock(&rules_lock);
 
@@ -50,6 +47,7 @@ static int store_add(const char *text)
 
     rules[rule_count].id = next_id;
     strcpy(rules[rule_count].text, text);
+    rules[rule_count].parsed = *parsed;
     rule_count++;
     int id = next_id++;
 
@@ -79,6 +77,26 @@ static int store_del(int id)
     return -1;
 }
 
+/* Deciding what to do with one packet. The rules are checked from
+ * the first to the last; the first rule that matches decides. If no
+ * rule matches, the default policy applies: allow. The lock is held
+ * while the list is read, because the main thread may add or delete
+ * rules at the same time. */
+static int rules_verdict(const struct pkt_info *ip, const struct tcp_info *tcp)
+{
+    int verdict = VERDICT_ALLOW;
+
+    pthread_mutex_lock(&rules_lock);
+    for (int i = 0; i < rule_count; i++) {
+        if (rule_matches(&rules[i].parsed, ip, tcp)) {
+            verdict = (rules[i].parsed.action == ACTION_DENY)
+                          ? VERDICT_DROP : VERDICT_ALLOW;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&rules_lock);
+    return verdict;
+}
 
 /* Reading one line from a client. Bytes are read one at a time until
  * a newline arrives, so a line split across several packets is still
@@ -192,10 +210,10 @@ int main(void)
                 snprintf(reply_buf, sizeof(reply_buf), "ERR %s\n", err);
                 reply = reply_buf;
             } else {
-            int id = store_add(args);
+            int id = store_add(args, &r);
             if (id == -1) {
                 reply = "ERR cannot store rule\n";
-            } else if (engine_start(PCAP_PATH) != 0) {
+            } else if (engine_start(PCAP_PATH, rules_verdict) != 0) {
                 reply = "ERR cannot start engine\n";
                 /* The engine could not start, so the rule is not
                 * kept: a stored rule always means a running engine. */
@@ -232,8 +250,8 @@ int main(void)
             pthread_mutex_unlock(&rules_lock);
         } else if (strcmp(buf, "stats") == 0) {
             snprintf(reply_buf, sizeof(reply_buf),
-            "OK engine=%s ticks=%lu packets=%lu malformed=%lu dropped=%lu\n",
-            engine_is_running() ? "on" : "off", engine_ticks(), engine_packets(), engine_malformed(), packets_dropped);
+            "OK engine=%s packets=%lu malformed=%lu allowed=%lu dropped=%lu\n",
+            engine_is_running() ? "on" : "off", engine_packets(), engine_malformed(), engine_allowed(), engine_dropped());
             reply = reply_buf;
         } else {
             reply = "ERR unknown command\n";
