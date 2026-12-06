@@ -6,6 +6,7 @@
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <pthread.h>
 #include "rule.h"
 #include "engine.h"
 
@@ -31,35 +32,53 @@ static int next_id = 1;
  * having the command now means the engine only has to update them. */
 static unsigned long packets_dropped = 0;
 
+/* Protects rules[] and rule_count. The engine reads them from its
+ * own thread, so every access to them must hold this lock. */
+static pthread_mutex_t rules_lock = PTHREAD_MUTEX_INITIALIZER;
+
 /* Adding a rule to the store. Returns the new rule's id, or -1 if the
  * store is full or the text does not fit. ids are never reused, so a
  * deleted rule's number stays retired. */
 static int store_add(const char *text)
 {
-    if (rule_count >= MAX_RULES || strlen(text) >= RULE_TEXT_MAX)
+    pthread_mutex_lock(&rules_lock);
+
+    if (rule_count >= MAX_RULES || strlen(text) >= RULE_TEXT_MAX) {
+        pthread_mutex_unlock(&rules_lock);
         return -1;
+    }
 
     rules[rule_count].id = next_id;
     strcpy(rules[rule_count].text, text);
     rule_count++;
-    return next_id++;
+    int id = next_id++;
+
+    pthread_mutex_unlock(&rules_lock);
+    return id;
 }
+
 
 /* Removing a rule by id. The rules after it are shifted down by one
  * so the list stays packed. Returns 0 on success, -1 if no rule has
  * that id. */
 static int store_del(int id)
 {
+    pthread_mutex_lock(&rules_lock);
+
     for (int i = 0; i < rule_count; i++) {
         if (rules[i].id == id) {
             memmove(&rules[i], &rules[i + 1],
                     (size_t)(rule_count - i - 1) * sizeof(rules[0]));
             rule_count--;
+            pthread_mutex_unlock(&rules_lock);
             return 0;
         }
     }
+
+    pthread_mutex_unlock(&rules_lock);
     return -1;
 }
+
 
 /* Reading one line from a client. Bytes are read one at a time until
  * a newline arrives, so a line split across several packets is still
@@ -204,11 +223,13 @@ int main(void)
             }
 
         } else if (strcmp(buf, "show") == 0) {
+            pthread_mutex_lock(&rules_lock);
             /* Listing the stored rules. This reply has several lines, so
              * it is written directly to the client and reply stays NULL. */
             dprintf(client_fd, "OK %d rules\n", rule_count);
             for (int i = 0; i < rule_count; i++)
                 dprintf(client_fd, "%d %s\n", rules[i].id, rules[i].text);
+            pthread_mutex_unlock(&rules_lock);
         } else if (strcmp(buf, "stats") == 0) {
             snprintf(reply_buf, sizeof(reply_buf),
             "OK engine=%s ticks=%lu packets=%lu malformed=%lu dropped=%lu\n",
