@@ -62,15 +62,23 @@ OK rule deleted
 - Phase 4: engine starts on the first valid rule, stops on the last (done)
 - Phase 5: packet engine reads a pcap, parses Ethernet/IP/TCP, matches rules (done)
 - Phase 6: Modbus inspection (done)
-- Phase 7: fuzzing, CI (planned)
+- Phase 7: Hardening: sanitizers, static analysis (cppcheck), random-input stress test, CI (in progress)
 
+## Testing
+
+```
+make test    # unit tests for the rule, packet and Modbus parsers
+make lint    # static analysis with cppcheck
+make fuzz    # random-input stress test: 300,000 random rules and packets
+             # through the parsers, with AddressSanitizer and UBSan on
+```
 ## Limits
 
 - Replays one pcap file (`tests/sample.pcap`); no live capture
 - IPv4 and TCP only; other traffic is allowed, because no rule can describe it
 - Traffic that matches no rule is allowed (default policy)
 - The engine reads the capture once when it starts; rules added afterwards apply on the next start
-- Rules with a `modbus func=...` part are accepted
+- Only the first Modbus message in a packet is inspected
 - One client at a time; at most 64 rules
 - Rules are kept in memory and lost on restart
 - Start `dpid` from the project folder, since the capture path is relative
