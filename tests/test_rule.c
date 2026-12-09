@@ -28,7 +28,8 @@ static void check(const char *text, int want_ok, const char *want_msg)
 }
 
 /* Checking one match: build a rule from text, a fake packet from the
- * addresses and port, and compare the answer. */
+ * addresses and port, and compare the answer. The packet carries no
+ * Modbus message. */
 static void check_match(const char *text, uint32_t src, uint32_t dst,
                         uint16_t dport, int want)
 {
@@ -39,9 +40,28 @@ static void check_match(const char *text, uint32_t src, uint32_t dst,
     struct tcp_info tcp = { .dport = dport };
 
     total++;
-    if (rule_matches(&r, &ip, &tcp) != want) {
+    if (rule_matches(&r, &ip, &tcp, NULL) != want) {
         failures++;
         printf("FAIL match: \"%s\" want %d\n", text, want);
+    }
+}
+
+/* Like check_match, but the packet carries a Modbus message with the
+ * given function code (func < 0 means no Modbus message). */
+static void check_match_mb(const char *text, uint32_t src, uint32_t dst,
+                           uint16_t dport, int func, int want)
+{
+    struct rule r;
+    char err[96];
+    parse_rule(text, &r, err, sizeof(err));
+    struct pkt_info ip = { .src_ip = src, .dst_ip = dst, .proto = 6 };
+    struct tcp_info tcp = { .dport = dport };
+    struct modbus_info mb = { .func = (uint8_t)func };
+
+    total++;
+    if (rule_matches(&r, &ip, &tcp, func < 0 ? NULL : &mb) != want) {
+        failures++;
+        printf("FAIL modbus match: \"%s\" func %d want %d\n", text, func, want);
     }
 }
 
@@ -89,7 +109,7 @@ int main(void)
     longrule[sizeof(longrule) - 1] = '\0';
     check(longrule, 0, "rule too long");
 
-        /* Matching: 10.0.0.5 = 0x0a000005, 10.0.0.9 = 0x0a000009 */
+    /* Matching: 10.0.0.5 = 0x0a000005, 10.0.0.9 = 0x0a000009 */
     check_match("allow tcp any any 502", 0x0a000005, 0x0a000009, 502, 1);
     check_match("allow tcp any any 502", 0x0a000005, 0x0a000009, 80, 0);
     check_match("deny tcp 10.0.0.0/24 any 502", 0x0a000005, 0x0a000009, 502, 1);
@@ -100,6 +120,16 @@ int main(void)
     check_match("allow tcp any 192.168.1.0/24 80", 0x0a000005, 0xC0A80105, 80, 1);
     check_match("allow tcp any 192.168.1.0/24 80", 0x0a000005, 0x0a000009, 80, 0);
     check_match("deny tcp any any 502 modbus func=write", 0x0a000005, 0x0a000009, 502, 0);
+
+    /* Modbus function matching: 0x0a000005 = 10.0.0.5, 0x0a000009 = 10.0.0.9 */
+    check_match_mb("deny tcp any any 502 modbus func=write", 0x0a000005, 0x0a000009, 502, 6, 1);
+    check_match_mb("deny tcp any any 502 modbus func=write", 0x0a000005, 0x0a000009, 502, 3, 0);
+    check_match_mb("deny tcp any any 502 modbus func=read", 0x0a000005, 0x0a000009, 502, 3, 1);
+    check_match_mb("deny tcp any any 502 modbus func=read", 0x0a000005, 0x0a000009, 502, 16, 0);
+    check_match_mb("deny tcp any any 502 modbus func=3", 0x0a000005, 0x0a000009, 502, 3, 1);
+    check_match_mb("deny tcp any any 502 modbus func=3", 0x0a000005, 0x0a000009, 502, 4, 0);
+    check_match_mb("deny tcp any any 502", 0x0a000005, 0x0a000009, 502, 6, 1);
+    check_match_mb("deny tcp any any 502 modbus func=write", 0x0a000005, 0x0a000009, 502, -1, 0);
 
     printf("%d tests, %d failed\n", total, failures);
     return failures ? 1 : 0;

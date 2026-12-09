@@ -44,11 +44,12 @@ struct rule {
 
 int parse_rule(const char *text, struct rule *out, char *err, size_t err_size);
 
-/* Does this packet fit this rule? Returns 1 for yes, 0 for no. Rules
- * with a modbus part never match until the Modbus parser exists. */
+/* Does this packet fit this rule? Returns 1 for yes, 0 for no. mb is
+ * the parsed Modbus message, or NULL if the packet has none; a rule
+ * with a modbus part never matches when mb is NULL. */
 int rule_matches(const struct rule *r, const struct pkt_info *ip,
-                 const struct tcp_info *tcp);
-
+                 const struct tcp_info *tcp, const struct modbus_info *mb);
+                 
 /* The engine's decision for one packet. */
 enum verdict { VERDICT_ALLOW, VERDICT_DROP };
 #endif

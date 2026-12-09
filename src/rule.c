@@ -182,12 +182,27 @@ static int ip_matches(const struct ip_match *m, uint32_t ip)
     return (ip & mask) == m->addr;
 }
 
-int rule_matches(const struct rule *r, const struct pkt_info *ip,
-                 const struct tcp_info *tcp)
+/* Does a Modbus function code fit what the rule asks for? "read" means
+ * codes 1 to 4, "write" means 5, 6, 15 and 16, and a number matches
+ * only itself. */
+static int func_matches(int want, uint8_t func)
 {
-    if (r->has_modbus)
-        return 0;
-    return ip_matches(&r->src, ip->src_ip) &&
-           ip_matches(&r->dst, ip->dst_ip) &&
-           tcp->dport == r->dport;
+    if (want == MODBUS_READ)
+        return func >= 1 && func <= 4;
+    if (want == MODBUS_WRITE)
+        return func == 5 || func == 6 || func == 15 || func == 16;
+    return func == want;
 }
+
+int rule_matches(const struct rule *r, const struct pkt_info *ip,
+                 const struct tcp_info *tcp, const struct modbus_info *mb)
+{
+    if (!ip_matches(&r->src, ip->src_ip) ||
+        !ip_matches(&r->dst, ip->dst_ip) ||
+        tcp->dport != r->dport)
+        return 0;
+    if (!r->has_modbus)
+        return 1;
+    return mb != NULL && func_matches(r->modbus_func, mb->func);
+}
+
