@@ -15,8 +15,11 @@ test: tests/test_rule.c src/rule.c src/rule.h tests/test_pkt.c src/pkt.c src/pkt
 	$(CC) $(CFLAGS) -o test_pkt tests/test_pkt.c src/pkt.c
 	./test_pkt
 
-.PHONY: all clean test
+.PHONY: all clean test lint
 
 clean:
-	rm -f dpid dpictl test_rule
+	rm -f dpid dpictl test_rule test_pkt
 	rm -rf *.dSYM
+
+lint:
+	cppcheck --inline-suppr --enable=warning,style,performance,portability --inconclusive --std=c11 src/ tests/
