@@ -82,13 +82,14 @@ static int store_del(int id)
  * rule matches, the default policy applies: allow. The lock is held
  * while the list is read, because the main thread may add or delete
  * rules at the same time. */
-static int rules_verdict(const struct pkt_info *ip, const struct tcp_info *tcp)
+static int rules_verdict(const struct pkt_info *ip, const struct tcp_info *tcp,
+                         const struct modbus_info *mb)
 {
     int verdict = VERDICT_ALLOW;
 
     pthread_mutex_lock(&rules_lock);
     for (int i = 0; i < rule_count; i++) {
-        if (rule_matches(&rules[i].parsed, ip, tcp)) {
+        if (rule_matches(&rules[i].parsed, ip, tcp, mb)) {
             verdict = (rules[i].parsed.action == ACTION_DENY)
                           ? VERDICT_DROP : VERDICT_ALLOW;
             break;

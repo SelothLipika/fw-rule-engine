@@ -10,10 +10,13 @@
 
 struct pkt_info;
 struct tcp_info;
+struct modbus_info;
 
-/* The engine asks this function what to do with each TCP packet. It
- * returns VERDICT_ALLOW or VERDICT_DROP. */
-typedef int (*verdict_fn)(const struct pkt_info *ip, const struct tcp_info *tcp);
+/* The engine asks this function what to do with each TCP packet. mb is
+ * the Modbus message found in the payload, or NULL if there is none.
+ * It returns VERDICT_ALLOW or VERDICT_DROP. */
+typedef int (*verdict_fn)(const struct pkt_info *ip, const struct tcp_info *tcp,
+                          const struct modbus_info *mb);
 
 int engine_start(const char *pcap_file, verdict_fn verdict);   /* 0 on success (or already running) */
 unsigned long engine_packets(void);

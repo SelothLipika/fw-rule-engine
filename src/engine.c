@@ -54,7 +54,13 @@ static void process_file(void)
             atomic_fetch_add(&malformed, 1);
         } else if (r == PKT_OK && info.proto == 6 &&
                    parse_tcp(info.l4, info.l4_len, &tcp) == PKT_OK) {
-            if (verdict_cb(&info, &tcp) == VERDICT_DROP)
+            /* Trying to read a Modbus message from the payload. If the
+             * payload is not valid Modbus, mb stays unused and NULL is
+             * passed, so a rule with a modbus part cannot match. */
+            struct modbus_info mb;
+            int has_mb = tcp.payload_len > 0 &&
+                         parse_modbus(tcp.payload, tcp.payload_len, &mb) == PKT_OK;
+            if (verdict_cb(&info, &tcp, has_mb ? &mb : NULL) == VERDICT_DROP)
                 atomic_fetch_add(&dropped, 1);
             else
                 atomic_fetch_add(&allowed, 1);
@@ -140,4 +146,3 @@ unsigned long engine_dropped(void)
 {
     return atomic_load(&dropped);
 }
-

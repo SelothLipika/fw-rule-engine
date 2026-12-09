@@ -43,6 +43,16 @@ OK engine=on packets=4 malformed=1 allowed=3 dropped=0
 $ ./dpictl del-rule 2
 OK rule deleted
 ```
+A rule that matches only Modbus writes (function codes 5, 6, 15 and 16):
+
+```
+$ ./dpictl add-rule deny tcp any any 502 modbus func=write
+OK rule 1
+$ ./dpictl stats
+OK engine=on packets=4 malformed=1 allowed=2 dropped=1
+$ ./dpictl del-rule 1
+OK rule deleted
+```
 
 ## Progress
 
@@ -51,7 +61,7 @@ OK rule deleted
 - Phase 3: rule validation with unit tests (done)
 - Phase 4: engine starts on the first valid rule, stops on the last (done)
 - Phase 5: packet engine reads a pcap, parses Ethernet/IP/TCP, matches rules (done)
-- Phase 6: Modbus inspection (next)
+- Phase 6: Modbus inspection (done)
 - Phase 7: fuzzing, CI (planned)
 
 ## Limits
@@ -59,7 +69,9 @@ OK rule deleted
 - Replays one pcap file (`tests/sample.pcap`); no live capture
 - IPv4 and TCP only; other traffic is allowed, because no rule can describe it
 - Traffic that matches no rule is allowed (default policy)
-- Rules with a `modbus func=...` part are accepted but do not match yet (Phase 6)
+- The engine reads the capture once when it starts; rules added afterwards apply on the next start
+- Rules with a `modbus func=...` part are accepted
 - One client at a time; at most 64 rules
 - Rules are kept in memory and lost on restart
 - Start `dpid` from the project folder, since the capture path is relative
+
