@@ -75,10 +75,10 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size)
     /* Splitting the first two words. strtok_r() returns NULL when the
      * words run out, which is how a missing field is detected. */
     char *save = NULL;
-    char *action = strtok_r(copy, " ", &save);
-    char *proto = strtok_r(NULL, " ", &save);
-    char *src = strtok_r(NULL, " ", &save);
-    char *dst = strtok_r(NULL, " ", &save);
+    const char *action = strtok_r(copy, " ", &save);
+    const char *proto = strtok_r(NULL, " ", &save);
+    const char *src = strtok_r(NULL, " ", &save);
+    const char *dst = strtok_r(NULL, " ", &save);
 
     if (action == NULL) {
         snprintf(err, err_size, "empty rule");
@@ -121,7 +121,7 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size)
     }
 
     /* Parsing the destination port, 1 to 65535. */
-    char *port = strtok_r(NULL, " ", &save);
+    const char *port = strtok_r(NULL, " ", &save);
     if (port == NULL) {
         snprintf(err, err_size, "missing destination port");
         return -1;
@@ -135,7 +135,7 @@ int parse_rule(const char *text, struct rule *out, char *err, size_t err_size)
     out->dport = (uint16_t)p;
 
     /* Parsing the optional part: "modbus func=read|write|1-127". */
-    char *word = strtok_r(NULL, " ", &save);
+    const char *word = strtok_r(NULL, " ", &save);
     if (word != NULL) {
         if (strcmp(word, "modbus") != 0) {
             snprintf(err, err_size, "unexpected text '%s'", word);

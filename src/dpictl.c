@@ -17,6 +17,7 @@
 #define SOCK_PATH "/tmp/dpid.sock"
 #define LINE_MAX_LEN 512
 
+/* cppcheck-suppress constParameter */
 int main(int argc, char *argv[])
 {
     /* Checking the arguments. At least a command word is required;

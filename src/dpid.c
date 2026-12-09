@@ -192,8 +192,8 @@ int main(void)
          * strchr() finds the first space; if there is one, it is
          * replaced by '\0' so buf holds just the command, and args
          * points to the text after it (or to an empty string). */
-        char*args = "";
-        char*space = strchr(buf, ' ');
+        const char *args = "";
+        char *space = strchr(buf, ' ');
         if (space != NULL) {
             *space = '\0';
             args = space + 1;
@@ -215,7 +215,6 @@ int main(void)
             if (id == -1) {
                 reply = "ERR cannot store rule\n";
             } else if (engine_start(PCAP_PATH, rules_verdict) != 0) {
-                reply = "ERR cannot start engine\n";
                 /* The engine could not start, so the rule is not
                 * kept: a stored rule always means a running engine. */
                 store_del(id);
