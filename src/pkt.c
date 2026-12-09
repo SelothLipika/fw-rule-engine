@@ -11,6 +11,9 @@
 #define ETH_HDR_LEN 14
 #define ETHERTYPE_IPV4 0x0800
 #define IPV4_MIN_HDR 20
+#define TCP_MIN_HDR 20
+#define MODBUS_MIN_LEN 8      /* 7-byte header + 1 function byte */
+#define MODBUS_MAX_PDU 254
 
 int parse_ip_packet(const uint8_t *data, size_t len, struct pkt_info *out)
 {
@@ -48,8 +51,6 @@ int parse_ip_packet(const uint8_t *data, size_t len, struct pkt_info *out)
     return PKT_OK;
 }
 
-#define TCP_MIN_HDR 20
-
 /* Parsing a TCP header. The data offset (the high 4 bits of byte 12)
  * gives the header length in 4-byte words; it must be at least 20
  * bytes and must fit inside what we have. Returns PKT_OK or
@@ -67,5 +68,28 @@ int parse_tcp(const uint8_t *l4, size_t len, struct tcp_info *out)
     out->dport = (uint16_t)((l4[2] << 8) | l4[3]);
     out->payload = l4 + hdr;
     out->payload_len = len - hdr;
+    return PKT_OK;
+}
+
+/* Parsing a Modbus/TCP message. The header holds a transaction id (2
+ * bytes), a protocol id that must be 0 (2 bytes), a length (2 bytes)
+ * counting everything after it, and a unit id (1 byte). The function
+ * code follows. The length field is checked against what was really
+ * captured. Only the first message of a packet is looked at. */
+int parse_modbus(const uint8_t *payload, size_t len, struct modbus_info *out)
+{
+    if (len < MODBUS_MIN_LEN)
+        return PKT_MALFORMED;
+
+    uint16_t proto = (uint16_t)((payload[2] << 8) | payload[3]);
+    size_t length = (size_t)((payload[4] << 8) | payload[5]);
+    if (proto != 0 || length < 2 || length > MODBUS_MAX_PDU)
+        return PKT_MALFORMED;
+    if (len < 6 + length)
+        return PKT_MALFORMED;
+
+    out->tid = (uint16_t)((payload[0] << 8) | payload[1]);
+    out->unit = payload[6];
+    out->func = payload[7];
     return PKT_OK;
 }

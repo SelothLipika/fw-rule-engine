@@ -53,7 +53,7 @@ int main(void)
     buf[14] = 0x65;                       /* version 6 */
     check("wrong ip version", parse_ip_packet(buf, sizeof(buf), &info), PKT_MALFORMED);
 
-        /* TCP header: ports 40000 and 502, data offset 5 words (20 bytes),
+    /* TCP header: ports 40000 and 502, data offset 5 words (20 bytes),
      * followed by 12 bytes of payload. */
     uint8_t tcp[32] = { [0] = 0x9C, [1] = 0x40, [2] = 0x01, [3] = 0xF6, [12] = 0x50 };
     struct tcp_info t;
@@ -70,6 +70,27 @@ int main(void)
 
     tcp[12] = 0xF0;                       /* header length 60: beyond the packet */
     check("tcp offset beyond packet", parse_tcp(tcp, sizeof(tcp), &t), PKT_MALFORMED);
+
+    /* Modbus: transaction 1, protocol 0, length 6, unit 1, function 3,
+     * then 4 data bytes. */
+    uint8_t mb[12] = { 0x00, 0x01, 0x00, 0x00, 0x00, 0x06, 0x01, 0x03,
+                       0x00, 0x00, 0x00, 0x01 };
+    struct modbus_info m;
+
+    check("modbus valid", parse_modbus(mb, sizeof(mb), &m), PKT_OK);
+    check("modbus function", m.func, 3);
+    check("modbus transaction id", m.tid, 1);
+    check("modbus too short", parse_modbus(mb, 7, &m), PKT_MALFORMED);
+
+    mb[3] = 1;                            /* protocol id must be 0 */
+    check("modbus bad protocol id", parse_modbus(mb, sizeof(mb), &m), PKT_MALFORMED);
+    mb[3] = 0;
+
+    mb[5] = 1;                            /* length too small */
+    check("modbus length too small", parse_modbus(mb, sizeof(mb), &m), PKT_MALFORMED);
+
+    mb[5] = 20;                           /* length larger than the data */
+    check("modbus length beyond data", parse_modbus(mb, sizeof(mb), &m), PKT_MALFORMED);
 
     printf("%d tests, %d failed\n", total, failures);
     return failures ? 1 : 0;

@@ -33,4 +33,13 @@ struct tcp_info {
 
 int parse_tcp(const uint8_t *l4, size_t len, struct tcp_info *out);
 
+/* What the Modbus/TCP parser extracts. */
+struct modbus_info {
+    uint16_t tid;      /* transaction id */
+    uint8_t unit;
+    uint8_t func;      /* function code */
+};
+
+int parse_modbus(const uint8_t *payload, size_t len, struct modbus_info *out);
+
 #endif
