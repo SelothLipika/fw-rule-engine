@@ -64,7 +64,7 @@ OK rule deleted
 - Phase 4: engine starts on the first valid rule, stops on the last (done)
 - Phase 5: packet engine reads a pcap, parses Ethernet/IP/TCP, matches rules (done)
 - Phase 6: Modbus inspection (done)
-- Phase 7: Hardening: sanitizers, static analysis (cppcheck), random-input stress test, CI (in progress)
+- Phase 7: Hardening: sanitizers, static analysis (cppcheck), random-input stress test, CI, threat model (done)
 
 ## Testing
 
