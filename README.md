@@ -1,6 +1,8 @@
 # minidpi (fw-rule-engine)
 
-One or two lines: a learning project, a mini firewall/DPI rule engine in C.
+![CI](https://github.com/SelothLipika/fw-rule-engine/actions/workflows/ci.yml/badge.svg)
+
+A learning project, a mini firewall/DPI rule engine in C.
 Built from public specs only. It replays pcap files and does not capture live traffic.
 
 ## Build and run
