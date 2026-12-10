@@ -1,6 +1,6 @@
 # minidpi (fw-rule-engine)
 
-![CI](https://github.com/SelothLipika/fw-rule-engine/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/SelothLipika/fw-rule-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/SelothLipika/fw-rule-engine/actions/workflows/ci.yml)
 
 A learning project, a mini firewall/DPI rule engine in C.
 Built from public specs only. It replays pcap files and does not capture live traffic.
@@ -74,6 +74,12 @@ make lint    # static analysis with cppcheck
 make fuzz    # random-input stress test: 300,000 random rules and packets
              # through the parsers, with AddressSanitizer and UBSan on
 ```
+## Threat model
+
+![Threat model](docs/threat_model.svg)
+
+Inputs, validators and known gaps are listed in [docs/threat_model.md](docs/threat_model.md).
+
 ## Limits
 
 - Replays one pcap file (`tests/sample.pcap`); no live capture
